@@ -1,0 +1,47 @@
+# Held-constant CodeQL scorer for eval arm branches. Lives only on the eval-ci branch so the
+# agent under test never sees it. Dispatch per branch:
+#   gh workflow run codeql-eval.yml --ref eval-ci -f ref=refs/heads/exp/A/sample1 -f sha=<sha>
+name: "CodeQL (eval)"
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "full ref to attribute alerts to, e.g. refs/heads/exp/A/sample1"
+        required: true
+      sha:
+        description: "commit sha to analyze"
+        required: true
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+      - name: bring the held-constant config onto the analyzed tree
+        run: |
+          mkdir -p .github/codeql
+          git fetch --depth 1 origin eval-ci
+          git show FETCH_HEAD:.github/codeql/codeql-config.yml > .github/codeql/codeql-config.yml
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+          ref: ${{ inputs.ref }}
+          sha: ${{ inputs.sha }}
